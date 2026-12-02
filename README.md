@@ -15,7 +15,7 @@ Aplikasi ujian daring (*online assessment*) serverless berbasis **Google Apps Sc
    - Tampilan bersih khusus siswa tanpa sidebar maupun menu login admin.
    - Filter tab status otomatis aktif pada tab **Sedang Berlangsung** saat halaman pertama kali dibuka.
    - Filter Kelas dilengkapi **Searchable Combobox** yang dapat diketik secara bebas (*type to search*) maupun dipilih dari menu dropdown untuk mempercepat pencarian jadwal di sekolah besar.
-   - Modal konfirmasi ujian otomatis mengunci pilihan Kelas sesuai jadwal soal, serta menyediakan pencarian instan nama siswa yang otomatis mengisi NIS/Nomor Peserta secara aman (`readOnly`).
+   - Modal konfirmasi ujian otomatis mengunci pilihan Kelas sesuai jadwal soal, menyaring otomatis siswa yang sudah pernah mengerjakan soal mapel tersebut pada hari yang sama (**Proteksi 1x Ujian**), serta menyediakan pencarian instan nama siswa yang otomatis mengisi NIS/Nomor Peserta secara aman (`readOnly`).
 4. **Anti-Cheat Lockdown & Violation Engine**:
    - **Kunci Layar Penuh (*Fullscreen Enforcement*)**: Memaksa siswa tetap di layar penuh saat mengerjakan soal.
    - **Deteksi Berpindah Tab/Aplikasi**: Mengawasi peristiwa `blur` dan `visibilitychange` jendela peramban.
@@ -23,7 +23,7 @@ Aplikasi ujian daring (*online assessment*) serverless berbasis **Google Apps Sc
    - **Watermark Dinamis Anti-Screenshot**: Menampilkan identitas peserta, mapel, dan label perlindungan berlatar transparan di atas lembar soal.
    - **Audio Alarm Peringatan**: Membunyikan nada sirine peringatan saat terjadi pelanggaran.
    - **Overlay Kunci Pengawas**: Jika batas toleransi pelanggaran tercapai, layar terkunci permanen dan hanya dapat dibuka oleh Pengawas Ruang menggunakan PIN Pengawas 6 digit.
-   - **Pencatatan Real-Time**: Setiap pelanggaran dan waktu mulai/selesai dicatat langsung ke sheet `Log_Monitoring`.
+   - **Pencatatan Real-Time & Proteksi Pengerjaan Ganda**: Setiap pelanggaran dan waktu mulai/selesai dicatat langsung ke sheet `Log_Monitoring`. Siswa yang telah mengerjakan mapel pada hari yang sama otomatis disembunyikan dari pilihan modal dan divalidasi ganda di server backend agar tidak mengerjakan soal lebih dari 1 kali.
 5. **Graceful Time-Up Protection (Penanganan Waktu Habis, Toleransi 1 Menit & Auto-Close)**:
    - Dilengkapi *countdown timer* interaktif pada topbar ujian.
    - **Pengingat Sisa Waktu 2 Menit & 1 Menit**: Ketika sisa waktu mencapai 2 menit dan 1 menit, sistem memunculkan popup pengingat ramah disertai nada chime lembut dan indikator timer berkedip. Notifikasi ini dilindungi secara khusus sehingga kemunculan maupun klik tombol murid **dikecualikan 100% dari hitungan pelanggaran**.
@@ -34,11 +34,12 @@ Aplikasi ujian daring (*online assessment*) serverless berbasis **Google Apps Sc
 7. **Master Data Mapel & Data Murid** (`?page=data-mapel` & `?page=data-murid`):
    - Manajemen CRUD data mata pelajaran (`DB_Mapel`) dan data siswa (`DB_Murid`).
    - Form Tambah/Edit Soal dilengkapi penomoran otomatis yang menghitung kelanjutan data di database, serta input Kelas dan Mapel yang dapat dipilih maupun diketik (searchable datalist).
-   - Impor dan ekspor data siswa maupun jadwal soal via format file Excel (`.xlsx` / `.xls`).
-8. **Dashboard Monitoring Real-Time & Ikon Tombol Aksi Modern** (`Monitoring.html` & `KelolaSoal.html`):
+   - Mendukung **Impor Excel** (`.xlsx`/`.xls`/`.csv`) dengan opsi *Tambahkan* atau *Timpa Semua* serta **Ekspor `.xls`** secara menyeluruh pada menu **Data Mapel**, **Data Murid**, dan **Kelola Link Soal**.
+8. **Dashboard Monitoring Real-Time, Auto-Refresh 15d & Badge Versi** (`Monitoring.html`, `Sidebar.html`, & `KelolaSoal.html`):
    - Kartu metrik live: Total Sesi, Sedang Aktif, Terkunci, dan Selesai.
-   - Pemantauan tabel status siswa lengkap dengan jumlah dan catatan pelanggaran secara berkala.
-   - Seluruh tombol aksi tabel (**Edit** dan **Hapus**) telah diperbarui menggunakan **SVG Icon modern** yang responsif, intuitif, dan hemat ruang.
+   - **Auto-Refresh 15 Detik Aktif Default**: Pemantauan tabel status siswa lengkap dengan jumlah dan catatan pelanggaran otomatis menyegarkan data setiap 15 detik tanpa perlu diaktifkan manual.
+   - **Badge Versi Interaktif Minimalis (`Versi 3.5`)**: Tersemat di bagian bawah Sidebar Admin dan Footer Portal Publik; saat diklik menampilkan modal riwayat pembaruan (*changelog*) yang ringkas dan informatif.
+   - Seluruh tombol aksi tabel (**Edit** dan **Hapus**) menggunakan **ikon vektor modern** yang seragam, responsif, dan dilengkapi label aksesibilitas.
 9. **Laporan Pelaksanaan & Cetak PDF Dinamis** (`Laporan.html`):
    - Filter cetak berdasarkan tanggal, mata pelajaran, dan kelas.
    - Input nama pengawas dan NIP dinamis: Saat diisi, teks nama dan NIP tampil rapi tanpa garis bawah potong; saat dikosongkan, garis titik-titik tanda tangan otomatis muncul.
@@ -91,6 +92,20 @@ Gunakan cara ini bila proyek Apps Script menempel di file Google Spreadsheet uta
    - Yang memiliki akses: **Siapa saja (Anyone)**
 4. Selama kolom *Ganti Link / ID Spreadsheet Baru* di Pengaturan dibiarkan kosong, aplikasi otomatis mendeteksi **`SpreadsheetApp.getActiveSpreadsheet()`** sehingga langsung membaca Spreadsheet hasil duplikasi tanpa mengedit `Code.gs`.
 5. Buka URL deployment baru dengan tambahan `?page=admin`, login menggunakan PIN awal **`123456`**, lalu masuk ke **Pengaturan Sistem** dan klik **Siapkan Struktur Database** bila diperlukan.
+
+### Cara 3 — Push Otomatis ke Proyek Apps Script Baru (`Push-AppsScript-Baru.cmd`)
+
+Gunakan cara ini bila Anda memiliki folder kode proyek di komputer Windows (termasuk hasil kloning GitHub) dan ingin melakukan **push 13 file proyek langsung ke Google Spreadsheet & Apps Script baru** secara cepat melalui wizard CMD interaktif:
+
+1. Pastikan komputer sudah terpasang **Node.js** (berisi `npx.cmd` untuk menjalankan `@google/clasp`).
+2. Buat file **Google Spreadsheet baru**, lalu buka **Ekstensi $\rightarrow$ Apps Script** di Spreadsheet tersebut dan salin link Editor Apps Script (`/projects/.../edit`).
+3. Jalankan klik ganda file **[Push-AppsScript-Baru.cmd](Push-AppsScript-Baru.cmd)** dari folder proyek.
+4. Ikuti wizard bertahap di jendela Command Prompt:
+   - **Tahap 1–3**: Validasi Node.js & input **Link / ID Spreadsheet Baru** serta **Link / ID Proyek Apps Script Baru**.
+   - **Tahap 4**: Skrip menawarkan membuka `https://script.google.com/home/usersettings` di browser untuk mengaktifkan toggle **Google Apps Script API (ON)**.
+   - **Tahap 5–6**: Login akun Google via Clasp OAuth, lalu memperbarui otomatis `.clasp.json` dan `SPREADSHEET_ID` di `Code.gs`.
+   - **Tahap 7–8**: Mengunggah seluruh 13 file ke proyek Apps Script baru (`clasp push -f`), membuat Deployment Web App awal (`clasp deploy`), dan menyinkronkan `FIXED_DEPLOY_URL` otomatis.
+5. Terakhir, buka Editor Apps Script yang ditautkan, pilih fungsi **`initializeSpreadsheetStructure`** pada toolbar atas, klik **Jalankan (Run)** dan setujui izin akses (*Review Permissions*) agar ke-5 sheet database langsung terbentuk.
 
 ---
 
@@ -212,4 +227,4 @@ Secara arsitektur sistem, aplikasi ujian anticurang ini dirancang untuk menangan
   - **NIS / No. Peserta** otomatis terisi (`readOnly`) mengikuti murid yang dipilih.
   - Centang persetujuan $\rightarrow$ klik **Buka Soal Anticurang** dan kerjakan pada mode Layar Penuh hingga menekan **Kirim / Submit** pada Google Form lalu klik **Selesai Ujian**.
 - **Pengawas Ruang**: Buka link `?page=pengawas` (atau `?page=admin`) $\rightarrow$ login memakai **PIN Pengawas** $\rightarrow$ pantau status pengerjaan & pelanggaran secara berkala, cetak/ekspor rekap, atau masukkan **PIN Pengawas** pada layar siswa jika peserta terkunci.
-- **Administrator**: Login memakai **PIN Admin** $\rightarrow$ kelola **Data Mapel** dan **Data Murid** (tambah/edit/hapus atau impor Excel siswa per kelas), tambah/impor link soal pada **Kelola Link Soal**, pantau **Dashboard Monitoring**, cetak **Laporan PDF**, dan atur identitas/PIN/koneksi database di **Pengaturan Sistem**.
+- **Administrator**: Login memakai **PIN Admin** $\rightarrow$ kelola **Data Mapel** dan **Data Murid** (tambah/edit/hapus maupun impor/ekspor Excel), tambah/impor link soal pada **Kelola Link Soal**, pantau **Dashboard Monitoring** (auto-refresh 15 detik), cetak **Laporan PDF**, dan atur identitas/PIN/koneksi database di **Pengaturan Sistem**.

@@ -13,13 +13,13 @@ Aplikasi web ini dibangun dengan menerapkan 12 pilar rekayasa perangkat lunak we
 3. **BaaS (Backend-as-a-Service) & Spreadsheet-Driven Database Architecture (5 Tab Sheet)**
 4. **Asynchronous Remote Procedure Call (RPC) Client-Server Communication via `google.script.run`**
 5. **Anti-Cheat Enforcement Engine (Fullscreen Lock, Focus/Blur Detection, DevTools/Shortcut Block, Watermark, & Web Audio Alarm)**
-6. **Graceful Time-Up Protection (Penanganan Waktu Habis Tanpa Menutup Google Form & Memandu Siswa Klik Kirim)**
-7. **High-Performance Serverless CacheService (60 Detik TTL dengan Instant Cache Busting)**
+6. **Graceful Time-Up Protection (Pengingat 2 & 1 Menit Bebas Pelanggaran, Toleransi Kirim 1 Menit & Auto-Close)**
+7. **High-Performance Serverless CacheService (60 Detik TTL dengan Instant Cache Busting) & Single-Attempt Exam Guard (1x Ujian)**
 8. **Dynamic Database Connection Hierarchy & Portability Engine (Pindah Database Tanpa Edit Kode)**
 9. **Two-Tier Role-Based Access Control (RBAC: Publik/Siswa, Pengawas, Administrator)**
 10. **Searchable Combobox & Autocomplete Engine (Filter Kelas, Pemilihan Siswa & Auto-Fill NIS)**
-11. **SheetJS Fast Excel Engine & Dynamic Adaptive Print / PDF Engine (Smart Kop Divider & TTD Dinamis)**
-12. **Mobile-First Responsive Layout (`100dvh`) dengan Off-Canvas Drawer & Modern Action Icon Buttons**
+11. **SheetJS Fast Excel Engine (Data Mapel, Data Murid, & Kelola Soal) & Dynamic Adaptive Print / PDF Engine**
+12. **Mobile-First Responsive Layout (`100dvh`) dengan Off-Canvas Drawer, Live Auto-Refresh 15d & Badge Versi Interaktif (`v3.5`)**
 
 ---
 
@@ -255,6 +255,14 @@ Di atas lembar soal Google Form diinjeksi lapisan watermark transparan semi-terl
 `NAMA LENGKAP SISWA • NAMA MATA PELAJARAN • ANTICURANG`
 Hal ini mencegah kecurangan di mana siswa memotret layar ponsel dan membagikannya ke luar.
 
+### G. Proteksi 1x Ujian (*Single-Attempt Exam Guard*)
+
+Untuk mencegah siswa mengerjakan soal mata pelajaran yang sama lebih dari satu kali pada hari yang sama:
+
+1. **Saringan Sisi Server (`getPublicPortalData` / `readCompletedStudentKeys_`)**: Server memindai tab `Log_Monitoring`, menyusun kunci identitas unik peserta yang sudah pernah membuka/mengerjakan soal berdasarkan tanggal hari ini dan mata pelajaran.
+2. **Saringan Sisi Klien (`Portal.html`)**: Saat siswa membuka modal *Masuk Ujian Mode Anticurang*, dropdown nama siswa otomatis menyembunyikan peserta yang sudah mengerjakan mapel tersebut pada hari bersangkutan.
+3. **Validasi Ganda Saat Submit (`startExamSession`)**: Sebelum mencatat sesi baru ke `Log_Monitoring`, server kembali memverifikasi agar tidak terjadi *race condition* atau manipulasi request ganda.
+
 ---
 
 ## ⏰ 6. Graceful Time-Up Protection (Penanganan Waktu Habis Google Form)
@@ -420,12 +428,29 @@ Fitur cetak berita acara dan laporan monitoring dinas dilengkapi:
 
 ---
 
-## 📊 12. SheetJS Fast Excel Engine & Ikon Aksi Modern
+## 📊 12. SheetJS Fast Excel Engine, Live Monitoring & Badge Versi (`v3.5`)
 
-1. **Pemrosesan Spreadsheet Sisi Klien**: Menggunakan pustaka SheetJS (`xlsx.full.min.js`) untuk membaca dan menyusun berkas Excel (`.xls` BIFF8 dan `.xlsx`) langsung di peramban tanpa membebani server backend.
-2. **Ikon Tombol Aksi Modern**: Seluruh tabel menggunakan tombol ikon modern dengan tooltip informatif:
+1. **Pemrosesan Spreadsheet Sisi Klien Menyeluruh**: Menggunakan pustaka SheetJS (`xlsx.full.min.js`) untuk membaca dan menyusun berkas Excel (`.xls` BIFF8 dan `.xlsx` / `.csv`) langsung di peramban sebelum dikirim ke fungsi backend:
+   - **Data Mapel (`DataMapel.html` $\rightarrow$ `importMapelFromExcel`)**: Mendukung impor massal mata pelajaran (*Tambahkan* atau *Timpa Semua*) dengan deduplikasi otomatis dan ekspor `.xls`.
+   - **Data Murid (`DataMurid.html` $\rightarrow$ `importMuridFromExcel`)**: Impor massal data siswa per kelas beserta NIS/NISN dan ekspor `.xls`.
+   - **Kelola Link Soal (`KelolaSoal.html` $\rightarrow$ `importExamsFromExcel`)**: Impor dan ekspor jadwal soal beserta link Google Form dan durasi pengerjaan.
+   - **Dashboard Monitoring & Laporan**: Ekspor rekap log pelanggaran serta berita acara ke `.xls`.
+2. **Live Auto-Refresh 15 Detik (`Monitoring.html`)**: Timer interval 15 detik otomatis menyala secara default saat Dashboard Monitoring dibuka untuk memantau status peserta (*Sedang Mengerjakan*, *Terkunci*, *Selesai*) secara langsung.
+3. **Badge Versi Interaktif & Modal Changelog Minimalis (`Sidebar.html`, `AppJS.html`, `Portal.html`)**: Menampilkan indikator versi aktif (`Versi 3.5`) pada bilah navigasi admin dan footer portal publik yang membuka modal catatan rilis (*changelog*) berdesain ringkas.
+4. **Ikon Tombol Aksi Modern**: Seluruh tabel menggunakan tombol ikon modern dengan tooltip dan atribut aksesibilitas lengkap (`title` & `aria-label`):
    - `<i class="fa-solid fa-pen-to-square"></i>` (Edit Data - Biru)
    - `<i class="fa-solid fa-trash-can"></i>` (Hapus Data - Merah)
    - `<i class="fa-solid fa-arrow-up-right-from-square"></i>` (Uji Form)
    - `<i class="fa-regular fa-copy"></i>` (Salin Tautan)
    - `<i class="fa-solid fa-file-lines"></i>` (Detail Log Forensik Pelanggaran)
+
+---
+
+## 🛠️ 13. Otomasi Kloning & Push Proyek Baru (`Push-AppsScript-Baru.cmd`)
+
+Untuk mempermudah replikasi sistem ke Google Spreadsheet dan proyek Google Apps Script baru tanpa penyuntingan manual file konfigurasi:
+
+1. **Ekstraksi Link & Validasi Aman**: Skrip batch CMD memanfaatkan PowerShell untuk mengekstrak `SPREADSHEET_ID` dari URL Google Sheets (`/spreadsheets/d/...`) dan `scriptId` dari URL Editor Apps Script (`/projects/.../edit`), serta menolak URL deployment Web App (`/macros/s/.../exec`) agar tidak tertukar.
+2. **Aktivasi Google Apps Script API & OAuth Clasp**: Mengarahkan pengguna membuka `https://script.google.com/home/usersettings` guna memastikan API aktif (*ON*), lalu memverifikasi atau memperbarui sesi login OAuth Clasp (`~/.clasprc.json`).
+3. **Penulisan File UTF-8 Tanpa BOM**: Mengupdate `.clasp.json` (`scriptId`) dan `Code.gs` (`SPREADSHEET_ID` & reset `FIXED_DEPLOY_URL`) menggunakan `UTF8Encoding($false)` agar kompatibel sempurna dengan parser JSON Clasp dan compiler Google Apps Script.
+4. **Push Otomatis & Recovery Menu**: Menjalankan `clasp push -f` disertai menu pemulihan interaktif jika terjadi kegagalan izin API atau akun, serta opsi *auto-deploy* awal dan sinkronisasi ulang `FIXED_DEPLOY_URL`.

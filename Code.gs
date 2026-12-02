@@ -839,6 +839,101 @@ function deleteMasterRecord(token, kind, rowIndex) {
 }
 
 /**
+ * Impor massal data mata pelajaran dari Excel ke DB_Mapel oleh Admin.
+ */
+function importMapelFromExcel(token, rowsArray, replaceExisting) {
+  if (!isValidAdminToken_(token)) {
+    return { ok: false, authError: true, message: 'Sesi admin berakhir. Silakan login kembali.' };
+  }
+  if (!Array.isArray(rowsArray) || !rowsArray.length) {
+    return { ok: false, message: 'Data Excel kosong atau tidak terbaca.' };
+  }
+
+  const sanitized = [];
+  const seenBatch = {};
+  let skippedCount = 0;
+  for (var i = 0; i < rowsArray.length; i++) {
+    const r = rowsArray[i] || {};
+    const no = String(r.no || '').trim();
+    const namaMapel = String(r.namaMapel || r.mapel || r.nama || '').trim();
+    if (!namaMapel) continue;
+    const key = namaMapel.toLowerCase();
+    if (seenBatch[key]) {
+      skippedCount++;
+      continue;
+    }
+    seenBatch[key] = true;
+    sanitized.push({ no: no, namaMapel: namaMapel });
+  }
+  if (!sanitized.length) {
+    return { ok: false, message: 'Tidak ada baris valid (wajib memiliki kolom Nama Mapel).' };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const spec = getMasterSpec_('mapel');
+    const ss = getSpreadsheet_();
+    const sheet = ensureSheetWithHeaders_(ss, spec.sheetName, spec.headers);
+    const cols = getColumnMap_(sheet, spec.headers);
+    const noCol = cols['No'] || 1;
+    const valCol = resolveMasterValueCol_(sheet, cols, spec);
+
+    if (replaceExisting && sheet.getLastRow() >= 2) {
+      sheet.deleteRows(2, sheet.getLastRow() - 1);
+    }
+
+    let toInsert = sanitized;
+    if (!replaceExisting) {
+      const existing = readMasterRowsBySpec_(ss, spec);
+      const existingMap = {};
+      existing.forEach(function (item) {
+        const k = String(item[spec.propName] || '').trim().toLowerCase();
+        if (k) existingMap[k] = true;
+      });
+      toInsert = sanitized.filter(function (item) {
+        const k = item.namaMapel.toLowerCase();
+        if (existingMap[k]) {
+          skippedCount++;
+          return false;
+        }
+        existingMap[k] = true;
+        return true;
+      });
+      if (!toInsert.length) {
+        return { ok: false, message: 'Semua mata pelajaran di file Excel sudah ada di database.' };
+      }
+    }
+
+    const startRow = findNextAppendRow_(sheet, 2);
+    let nextNo = parseInt(computeNextNumber_(sheet, noCol), 10) || 1;
+    const width = Math.max(noCol, valCol, 2);
+    const valuesMatrix = toInsert.map(function (item) {
+      const rowArr = new Array(width).fill('');
+      const finalNo = item.no || String(nextNo++);
+      rowArr[noCol - 1] = (finalNo !== '' && !isNaN(Number(finalNo))) ? Number(finalNo) : finalNo;
+      rowArr[valCol - 1] = item.namaMapel;
+      return rowArr;
+    });
+
+    sheet.getRange(startRow, valCol, valuesMatrix.length, 1).setNumberFormat('@');
+    sheet.getRange(startRow, 1, valuesMatrix.length, width).setValues(valuesMatrix);
+    SpreadsheetApp.flush();
+    clearPortalCache_();
+
+    return {
+      ok: true,
+      count: toInsert.length,
+      skipped: skippedCount,
+      message: toInsert.length + ' data mata pelajaran berhasil diimpor' + (skippedCount > 0 ? ' (' + skippedCount + ' duplikat dilewati).' : '.'),
+      items: readMasterRowsBySpec_(ss, spec)
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
  * Menambahkan 1 data murid ke Sheet DB_Murid oleh Admin.
  */
 function addMuridRecord(token, payload) {

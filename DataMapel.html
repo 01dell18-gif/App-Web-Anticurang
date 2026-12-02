@@ -25,7 +25,7 @@
         </button>
       </section>
 
-      <section id="dm-content" class="hidden space-y-5 max-w-4xl">
+      <section id="dm-content" class="hidden space-y-5 max-w-5xl">
         <!-- Info & Pintasan -->
         <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -33,6 +33,13 @@
             <p class="text-xs text-slate-500 mt-0.5">Daftar mata pelajaran di sini otomatis mengisi dropdown pilihan pada menu Kelola Link Soal.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <input id="mapel-excel-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleMapelExcelImport(event)" title="Unggah Berkas Excel Mata Pelajaran" aria-label="Unggah Berkas Excel Mata Pelajaran">
+            <button type="button" onclick="document.getElementById('mapel-excel-input').click()" title="Impor Data Mata Pelajaran dari Berkas Excel" aria-label="Impor Data Mata Pelajaran dari Berkas Excel" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200">
+              <i class="fa-solid fa-file-import mr-1"></i> Impor Excel
+            </button>
+            <button type="button" onclick="exportMapelExcel()" title="Ekspor Data Mata Pelajaran ke Berkas Excel" aria-label="Ekspor Data Mata Pelajaran ke Berkas Excel" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+              <i class="fa-solid fa-file-excel mr-1"></i> Ekspor .xls
+            </button>
             <a id="dm-sheet-link" href="#" target="_blank" rel="noopener" title="Buka Spreadsheet di Tab Baru" aria-label="Buka Spreadsheet di Tab Baru" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200">
               <i class="fa-solid fa-table mr-1"></i> Google Sheet
             </a>
@@ -189,10 +196,10 @@
             '<td class="px-4 py-2.5 font-mono font-bold text-slate-600">' + escapeHtml(m.no) + '</td>' +
             '<td class="px-4 py-2.5 font-semibold text-slate-900">' + escapeHtml(m.namaMapel) + '</td>' +
             '<td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">' +
-              '<button type="button" onclick="openEditMapelModal(' + m.rowIndex + ')" title="Edit Mata Pelajaran" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition cursor-pointer shadow-2xs">' +
+              '<button type="button" onclick="openEditMapelModal(' + m.rowIndex + ')" title="Edit Mata Pelajaran" aria-label="Edit Mata Pelajaran" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition cursor-pointer shadow-2xs">' +
                 '<i class="fa-solid fa-pen-to-square text-xs"></i>' +
               '</button>' +
-              '<button type="button" onclick="confirmDeleteMapel(' + m.rowIndex + ', \'' + escapeJsAttr(m.namaMapel) + '\')" title="Hapus Mata Pelajaran" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 transition cursor-pointer shadow-2xs">' +
+              '<button type="button" onclick="confirmDeleteMapel(' + m.rowIndex + ', \'' + escapeJsAttr(m.namaMapel) + '\')" title="Hapus Mata Pelajaran" aria-label="Hapus Mata Pelajaran" class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 transition cursor-pointer shadow-2xs">' +
                 '<i class="fa-solid fa-trash-can text-xs"></i>' +
               '</button>' +
             '</td>' +
@@ -303,6 +310,71 @@
       } else {
         showToast((res && res.message) || 'Gagal menghapus data.', 'error');
       }
+    }
+
+    function exportMapelExcel() {
+      if (!dmState.mapel.length) { showToast('Belum ada data mata pelajaran.', 'warning'); return; }
+      const rows = dmState.mapel.map(function (m) {
+        return {
+          'No': m.no,
+          'Nama Mapel': m.namaMapel
+        };
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Data_Mapel');
+      XLSX.writeFile(wb, 'Daftar_Data_Mapel_' + todayIsoLocal() + '.xls', { bookType: 'biff8' });
+    }
+
+    function handleMapelExcelImport(e) {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async function (evt) {
+        try {
+          const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rawJson = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+          const mapped = rawJson.map(function (r) {
+            return {
+              no: String(r['No'] || r['no'] || r['NO'] || r['Nomor'] || '').trim(),
+              namaMapel: String(r['Nama Mapel'] || r['Nama Mata Pelajaran'] || r['Mata Pelajaran'] || r['Mapel'] || r['nama mapel'] || r['mapel'] || r['Nama'] || '').trim()
+            };
+          }).filter(function (x) { return x.namaMapel; });
+
+          if (!mapped.length) {
+            Swal.fire('Format Tidak Cocok', 'Pastikan file Excel memiliki kolom: Nama Mapel / Mata Pelajaran / Mapel (opsional: No).', 'warning');
+            return;
+          }
+
+          const ask = await Swal.fire({
+            title: 'Impor ' + mapped.length + ' Data Mapel?',
+            text: 'Pilih apakah ingin menambahkan ke daftar yang sudah ada atau menimpa seluruh daftar mata pelajaran.',
+            icon: 'question',
+            showDenyButton: true,
+            showCancelButton: true,
+            confirmButtonText: 'Tambahkan',
+            denyButtonText: 'Timpa Semua',
+            cancelButtonText: 'Batal'
+          });
+          if (ask.isDismissed) return;
+
+          const out = await callServer('importMapelFromExcel', globalState.adminToken, mapped, Boolean(ask.isDenied));
+          if (out && out.ok) {
+            dmState.mapel = out.items || [];
+            renderMapelTable();
+            refreshAddMapelAutoNo();
+            showToast(out.message, 'success');
+          } else {
+            if (out && out.authError) { clearAdminSessionStorage(); updateAuthUI(); window.onPageReady(); return; }
+            Swal.fire('Gagal Impor', (out && out.message) || 'Terjadi kesalahan.', 'error');
+          }
+        } catch (err) {
+          Swal.fire('Gagal Membaca Excel', String(err.message || err), 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
     }
   </script>
 </body>
